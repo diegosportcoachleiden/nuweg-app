@@ -53,4 +53,608 @@ e('adminLogout').onclick=async()=>{try{await client().auth.signOut();e('adminRes
 for(const k of ['stats','players','scores'])e('admin_'+k).onclick=()=>show(k);
 e('adminChallenge').onsubmit=async ev=>{ev.preventDefault();try{await rpc('goat_admin_create_challenge',{p_title:e('challengeTitle').value,p_target:Number(e('challengeTarget').value),p_start:new Date(e('challengeStart').value).toISOString(),p_end:new Date(e('challengeEnd').value).toISOString()});ev.target.reset();status('Challenge aangemaakt.')}catch(err){status(err.message)}};
 })();
-</script></body></html>
+
+</script>
+
+<style>
+:root {
+  --arcade-green: #a6ed22;
+  --arcade-gold: #ffce27;
+}
+
+body {
+  background: linear-gradient(145deg,#173e24,#071b18);
+}
+
+main {
+  max-width: 1200px;
+  gap: 7px;
+}
+
+header h1 {
+  color: #baff24;
+  font-style: italic;
+  font-weight: 1000;
+  text-shadow: 2px 3px #000;
+}
+
+#hud div {
+  background: linear-gradient(#24536a,#09252e);
+  border: 2px solid #65cbe7;
+  box-shadow: 0 3px 6px #0008;
+}
+
+#hud strong {
+  font-style: italic;
+  font-weight: 1000;
+}
+
+#arena {
+  border: 3px solid #83b84d;
+  border-radius: 20px;
+  background: #79b747;
+}
+
+#start {
+  background: linear-gradient(#d5ff45,#59b500);
+  border: 2px solid #e6ff99;
+  color: #102000;
+}
+
+#pause,#socialBtn,#openShop,#accountBtn,
+header .tools button {
+  background: linear-gradient(#285a62,#09252c);
+  border: 1px solid #74d5cf;
+  color: white;
+}
+
+#boost {
+  background: linear-gradient(#fff777,#ffb500);
+  border: 3px solid #fff3a0;
+  border-radius: 25px;
+  box-shadow: 0 5px #b66a00;
+  font-weight: 1000;
+}
+
+#pad {
+  background: radial-gradient(circle,#225d24,#092d18);
+  border: 3px solid #9de56c;
+}
+
+#stick {
+  background: radial-gradient(circle at 30% 20%,
+  #e1ff83,#69be19 60%,#245e12);
+  border: 2px solid #caff90;
+}
+
+#daily,#challengeBanner {
+  background: #102e1d;
+  border-radius: 9px;
+  padding: 4px;
+}
+
+@media (orientation:landscape) and (min-width:650px) {
+  main {
+    position: relative;
+    padding: 5px 12px;
+  }
+
+  header {
+    flex-wrap: nowrap;
+    min-height: 32px;
+  }
+
+  header h1 {
+    font-size: 24px;
+  }
+
+  #hud {
+    width: 75%;
+    margin: auto;
+  }
+
+  #hud strong {
+    font-size: 19px;
+  }
+
+  #arena {
+    flex: 1;
+  }
+
+  #controls {
+    position: absolute;
+    bottom: 42px;
+    left: 18px;
+    right: 18px;
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  #pad,#boost {
+    pointer-events: auto;
+  }
+
+  #pad {
+    width: 100px;
+    height: 100px;
+  }
+
+  #boost {
+    width: 150px;
+    min-height: 60px;
+  }
+
+  .actions {
+    width: 48%;
+    margin: auto;
+  }
+
+  .actions button {
+    padding: 5px;
+  }
+
+  #daily {
+    display: block;
+  }
+}
+</style>
+
+<script>
+(function arcadeUpgrade(){
+
+document.querySelector('header small').textContent =
+'INFINITE MADNESS · V1.2 · ARCADE';
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let particles = [];
+let previousPower = 0;
+let previousScore = 0;
+let previousLevel = level;
+let clock = 0;
+
+function ellipse(x,y,rx,ry,color){
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+  ctx.fill();
+}
+
+function rounded(x,y,w,h,r,color){
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(x,y,w,h,r);
+  ctx.fill();
+}
+
+function line(x1,y1,x2,y2,color,width){
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x1,y1);
+  ctx.lineTo(x2,y2);
+  ctx.stroke();
+}
+
+function label(text,x,y,size,color){
+  ctx.font = '900 '+size+'px system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#0009';
+  ctx.strokeText(text,x,y);
+  ctx.fillStyle = color;
+  ctx.fillText(text,x,y);
+}
+
+function emoji(text,x,y,size){
+  ctx.font = size+'px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text,x,y);
+}
+
+function tree(x,y,s){
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(s,s);
+
+  rounded(-4,0,8,27,3,'#805020');
+  ellipse(0,-5,19,17,'#245d1c');
+  ellipse(-12,-7,13,14,'#438e25');
+  ellipse(9,-12,16,15,'#68b52c');
+  ellipse(-3,-18,14,12,'#8bd13c');
+
+  ctx.restore();
+}
+
+function barn(x,y){
+  ctx.save();
+  ctx.translate(x,y);
+
+  rounded(-32,-12,64,43,2,'#c73d2b');
+
+  ctx.fillStyle='#753024';
+  ctx.beginPath();
+  ctx.moveTo(-39,-12);
+  ctx.lineTo(0,-40);
+  ctx.lineTo(39,-12);
+  ctx.closePath();
+  ctx.fill();
+
+  rounded(-13,5,26,26,1,'#48271b');
+
+  ctx.strokeStyle='#fff0d6';
+  ctx.lineWidth=3;
+  ctx.strokeRect(-13,5,26,26);
+
+  line(-13,5,13,31,'#fff0d6',3);
+  line(13,5,-13,31,'#fff0d6',3);
+
+  rounded(-7,-23,14,11,1,'#eee8d8');
+  rounded(-4,-21,8,7,1,'#244657');
+
+  ctx.restore();
+}
+
+function background(){
+  const theme = (level-1)%worlds.length;
+
+  const colors = [
+    ['#91c84d','#4b8e30','#cba66a'],
+    ['#d3d9df','#7c9aab','#c2b9a7'],
+    ['#7c83ad','#363b60','#a4a8c6'],
+    ['#8aaf48','#48652b','#bf8754'],
+    ['#f3addb','#bb75b7','#ffe1b7'],
+    ['#e1faff','#7eb9d5','#c6e8f4']
+  ][theme];
+
+  const bg = ctx.createLinearGradient(0,0,0,380);
+  bg.addColorStop(0,colors[0]);
+  bg.addColorStop(1,colors[1]);
+
+  ctx.fillStyle=bg;
+  ctx.fillRect(0,0,360,380);
+
+  rounded(17,35,326,310,30,colors[2]);
+
+  for(let i=0;i<100;i++){
+    const x=(i*83+19)%360;
+    const y=(i*47+11)%380;
+
+    ellipse(x,y,2+(i%3),1,
+      i%2?'#ffffff24':'#00000012');
+  }
+
+  if(theme===0){
+    barn(300,22);
+
+    tree(18,18,.8);
+    tree(68,12,.7);
+    tree(344,88,.8);
+    tree(15,325,.8);
+    tree(335,352,.9);
+
+    for(let x=28;x<330;x+=34){
+      rounded(x,350,7,25,2,'#875122');
+      rounded(x+2,351,3,22,1,'#c28b49');
+    }
+
+    rounded(24,357,310,6,2,'#ad753a');
+    rounded(24,368,310,5,2,'#875122');
+  }else{
+    const decorations=['🌾','🛒','🪐','🌴','🍬','❄️'];
+
+    for(let i=0;i<8;i++){
+      emoji(decorations[theme],
+        i%2?345:15,35+i*43,23);
+    }
+  }
+
+  ctx.strokeStyle='#ffffff45';
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.roundRect(8,8,344,364,20);
+  ctx.stroke();
+}
+
+function goat(x,y){
+  ctx.save();
+  ctx.translate(x,y);
+
+  const moving = run && (
+    Math.abs(joy[0])+Math.abs(joy[1])>.05 ||
+    keys.size>0 || target
+  );
+
+  const bounce = moving?Math.sin(clock*15)*2:0;
+
+  ellipse(0,20,24,7,'#00000038');
+
+  ctx.translate(0,bounce);
+
+  if(immune>0){
+    ctx.globalAlpha=.65+
+      Math.sin(clock*18)*.25;
+  }
+
+  const coatColors=[
+    '#fff4dc','#eeeeee','#ffc7f4',
+    '#83d76a','#fff2a1','#f5e1bc',
+    '#ded9ce','#d7ecff','#bdefff',
+    '#ffab62','#e8b6ff','#ffe291'
+  ];
+
+  const coat=coatColors[save.skin]||'#fff4dc';
+
+  // Rode superheldencape
+  ctx.fillStyle='#c51923';
+  ctx.beginPath();
+  ctx.moveTo(5,-12);
+  ctx.quadraticCurveTo(-17,-20,-34,-6);
+  ctx.lineTo(-27,13);
+  ctx.quadraticCurveTo(-10,1,7,2);
+  ctx.closePath();
+  ctx.fill();
+
+  label('∞',-19,-4,13,'#ffdb36');
+
+  // Lichaam en bewegende poten
+  ellipse(-5,5,19,13,coat);
+
+  const step=moving?Math.sin(clock*18)*4:0;
+
+  line(-15,12,-16+step,22,coat,7);
+  line(7,12,8-step,22,coat,7);
+
+  ellipse(-16+step,23,5,4,'#302820');
+  ellipse(8-step,23,5,4,'#302820');
+
+  // Kop en oren
+  ellipse(10,-10,15,16,coat);
+  ellipse(-3,-15,9,5,coat);
+  ellipse(23,-15,8,5,coat);
+  ellipse(24,-15,5,2,'#f49b9f');
+
+  // Hoorns
+  ctx.strokeStyle='#8c5426';
+  ctx.lineWidth=7;
+  ctx.beginPath();
+  ctx.moveTo(3,-21);
+  ctx.quadraticCurveTo(-9,-42,-16,-29);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(15,-22);
+  ctx.quadraticCurveTo(10,-42,0,-34);
+  ctx.stroke();
+
+  ctx.strokeStyle='#e2b875';
+  ctx.lineWidth=3;
+  ctx.beginPath();
+  ctx.moveTo(3,-23);
+  ctx.quadraticCurveTo(-9,-39,-15,-30);
+  ctx.stroke();
+
+  // Zonnebril
+  rounded(-2,-17,13,10,3,'#111a22');
+  rounded(13,-17,13,10,3,'#111a22');
+  line(9,-14,15,-14,'#111a22',3);
+  line(1,-15,5,-15,'#8ed9ff',2);
+  line(16,-15,20,-15,'#8ed9ff',2);
+
+  // Snuit en tong
+  ellipse(16,-2,10,8,'#e7d4bd');
+  ellipse(21,-5,4,3,'#514035');
+  ellipse(17,6,4,7,'#f34d64');
+
+  if(save.skin>4 && catalog[save.skin]?.[3]){
+    emoji(catalog[save.skin][3],25,-27,18);
+  }
+
+  ctx.restore();
+}
+
+function farmer(x,y,boss){
+  if(boss){
+    ellipse(x,y+21,24,8,'#0005');
+    emoji('🐔',x,y,65);
+    return;
+  }
+
+  if((level-1)%worlds.length!==0){
+    ellipse(x,y+17,18,6,'#0005');
+    emoji(worlds[(level-1)%worlds.length][3],
+      x,y,42);
+    return;
+  }
+
+  ctx.save();
+  ctx.translate(x,y);
+
+  const step=Math.sin(clock*12+x)*4;
+
+  ellipse(0,21,17,6,'#0005');
+
+  line(-6,10,-8+step,20,'#234c87',9);
+  line(6,10,8-step,20,'#234c87',9);
+
+  ellipse(-8+step,21,7,4,'#633b20');
+  ellipse(8-step,21,7,4,'#633b20');
+
+  rounded(-13,-3,26,20,7,'#c63728');
+  rounded(-9,1,18,16,4,'#3265a2');
+
+  line(-12,0,-20,9,'#c63728',8);
+  line(12,0,20,9,'#c63728',8);
+
+  ellipse(-20,10,5,5,'#eab27c');
+  ellipse(20,10,5,5,'#eab27c');
+
+  ellipse(0,-13,13,14,'#eab27c');
+
+  ellipse(-5,-14,2,3,'#202020');
+  ellipse(5,-14,2,3,'#202020');
+
+  line(-9,-19,-2,-16,'#48281c',3);
+  line(9,-19,2,-16,'#48281c',3);
+
+  ellipse(0,-7,8,3,'#58321c');
+
+  ellipse(0,-25,19,5,'#a76c22');
+  rounded(-11,-37,22,13,5,'#e3a23d');
+  rounded(-11,-28,22,4,1,'#70421b');
+
+  ctx.restore();
+}
+
+function pickup(a,i){
+  const y=a.y+Math.sin(clock*4+i)*2;
+
+  ellipse(a.x,y+12,12,4,'#0003');
+
+  if(a.kind==='💩'){
+    ellipse(a.x,y,15,15,'#ad6a00');
+    ellipse(a.x,y-1,13,13,'#ffcf22');
+    ellipse(a.x,y-1,10,10,'#ffe978');
+
+    emoji('💩',a.x,y,18);
+  }else{
+    ellipse(a.x,y,17,17,'#ffffff25');
+    emoji(a.kind,a.x,y,29);
+  }
+}
+
+function puff(){
+  particles.push({
+    x:p.x-18,
+    y:p.y+8,
+    life:1,
+    size:5+Math.random()*9,
+    vx:-1-Math.random()*2,
+    vy:(Math.random()-.5)*2
+  });
+}
+
+function effects(){
+  if(power>0 && run && Math.random()<.65){
+    puff();
+  }
+
+  particles=particles.filter(a=>a.life>0);
+
+  for(const a of particles){
+    if(run){
+      a.x+=a.vx;
+      a.y+=a.vy;
+      a.life-=.035;
+      a.size+=.15;
+    }
+
+    ctx.globalAlpha=Math.max(0,a.life)*.8;
+    ellipse(a.x,a.y,a.size,a.size*.8,'#8fff26');
+    ellipse(a.x-2,a.y-3,a.size*.55,
+      a.size*.55,'#caff75');
+  }
+
+  ctx.globalAlpha=1;
+}
+
+function resizeCanvas(){
+  const rect=canvas.getBoundingClientRect();
+
+  if(!rect.width || !rect.height)return;
+
+  const ratio=Math.min(window.devicePixelRatio||1,3);
+
+  const width=Math.round(rect.width*ratio);
+  const height=Math.round(rect.height*ratio);
+
+  if(canvas.width!==width ||
+     canvas.height!==height){
+    canvas.width=width;
+    canvas.height=height;
+  }
+
+  ctx.setTransform(
+    canvas.width/360,0,0,
+    canvas.height/380,0,0
+  );
+}
+
+draw=function(){
+  clock=performance.now()/1000;
+
+  resizeCanvas();
+  background();
+
+  items.forEach(pickup);
+
+  effects();
+
+  en.forEach(a=>farmer(a.x,a.y,a.boss));
+
+  goat(p.x,p.y);
+
+  if(run && combo>=3){
+    label('COMBO ×'+
+      Math.min(5,1+Math.floor(combo/3)),
+      180,25,15,'#ffed55');
+  }
+
+  if(level!==previousLevel){
+    previousLevel=level;
+    particles=[];
+  }
+
+  if(!run){
+    rounded(32,119,296,142,20,'#09251eee');
+
+    ctx.strokeStyle='#a8f34e';
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.roundRect(32,119,296,142,20);
+    ctx.stroke();
+
+    label(
+      dead?'GEIT GEVANGEN!':
+      paused?'PAUZE':'GEITJE GEK ∞',
+      180,151,23,'#c5ff42'
+    );
+
+    label(
+      dead?'Score: '+score:
+      paused?'Klaar om verder te gaan?':
+      'INFINITE MADNESS',
+      180,188,15,'#ffffff'
+    );
+
+    label(
+      dead?'Record: '+save.best:
+      'Oneindig veel levels!',
+      180,222,14,'#ffda45'
+    );
+  }
+};
+
+const resizeObserver=new ResizeObserver(()=>{
+  draw();
+});
+
+resizeObserver.observe(
+  document.getElementById('arena')
+);
+
+window.addEventListener('orientationchange',()=>{
+  setTimeout(draw,200);
+});
+
+draw();
+
+})();
+</script>
+</body>
+</html>
+
